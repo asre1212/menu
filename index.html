@@ -795,6 +795,7 @@ input, textarea, button { font-family: inherit; }
       <div class="modal-header">
         <h2 class="modal-title">Settings</h2>
         <p class="modal-subtitle">Sync · Transfer · Update</p>
+<button type="button" class="" id="auto-backup-open" onclick="window.backup?.open()">Auto Backup</button>
       </div>
 
       <div class="settings-section">
@@ -902,7 +903,7 @@ input, textarea, button { font-family: inherit; }
   function save() {
     state.updatedAt = new Date().toISOString();
     const data = { menus: state.menus, updatedAt: state.updatedAt, version: APP_VERSION };
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch(e){}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); window.backup?.capture(); } catch(e){}
     queuePush();
   }
   function saveSync() {
@@ -913,6 +914,8 @@ input, textarea, button { font-family: inherit; }
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => { pushToSync(true).catch(()=>{}); }, 900);
   }
+
+  window.addEventListener("menu-backup-restored", () => {load();render();});
 
   // -------- Render --------
   function render() {
@@ -1127,6 +1130,7 @@ input, textarea, button { font-family: inherit; }
         state.menus = remote.menus;
         state.updatedAt = remote.updatedAt || new Date().toISOString();
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ menus: state.menus, updatedAt: state.updatedAt, version: APP_VERSION }));
+        window.backup?.capture();
         render();
         updateSyncStatus('Synced just now');
         if (!silent) toast('Pulled');
@@ -1155,6 +1159,7 @@ input, textarea, button { font-family: inherit; }
         state.menus = remote.menus;
         state.updatedAt = remote.updatedAt;
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ menus: state.menus, updatedAt: state.updatedAt, version: APP_VERSION }));
+        window.backup?.capture();
         render();
         updateSyncStatus('Synced just now');
       } else if (localTs > remoteTs) {
@@ -1310,6 +1315,15 @@ input, textarea, button { font-family: inherit; }
   render();
   if (sync.key && sync.binId) setTimeout(autoSyncOnLoad, 400);
 })();
+</script>
+<script src="./auto-backup.js"></script>
+<script>
+window.backup = TrackerBackup.setup({
+ id: 'menu', validate: value => value && Array.isArray(value.menus) && value.menus.every(m => m && typeof m.id === 'string' && /^[a-z0-9_-]{1,160}$/i.test(m.id) && ['title','appetizer','main','dessert','notes'].every(k=>m[k]===undefined||typeof m[k]==='string')),
+ read: () => {const payload=JSON.parse(localStorage.getItem('menus_v1') || 'null'); return payload && {menus:payload.menus};},
+ write: value => {const prior = JSON.parse(localStorage.getItem('menus_v1') || '{}'); localStorage.setItem('menus_v1',JSON.stringify({...prior,menus:value.menus}));},
+ reload: false, afterRestore: () => {window.dispatchEvent(new Event('menu-backup-restored'));}
+});
 </script>
 </body>
 </html>
